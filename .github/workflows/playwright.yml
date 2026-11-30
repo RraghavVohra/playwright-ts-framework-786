@@ -134,6 +134,15 @@ jobs:
         path: blob-report/
         retention-days: 1
 
+    # Per-shard reportingLabs folder (index.html + report.json + assets/).
+    # Only a handover to the merge-reports job, so 1-day retention like the blob report.
+    - uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      with:
+        name: rl-report-${{ matrix.shardIndex }}
+        path: reporting-labs/
+        retention-days: 1
+
   # Combines the 4 shards' blob reports into ONE HTML report.
   # needs: [test] = wait until all 4 shards finish. if: !cancelled() = merge even if some failed.
   merge-reports:
@@ -161,6 +170,28 @@ jobs:
       with:
         name: playwright-report-merged
         path: playwright-report/
+        retention-days: 30
+
+    # Download every shard's reportingLabs report.
+    # NO merge-multiple here (unlike the blob step): each shard must land in its OWN
+    # subfolder (all-rl-reports/rl-report-1, rl-report-2 ...), because every shard's
+    # folder has files with the same names (index.html, report.json) that would overwrite.
+    - name: Download all shard reportingLabs reports
+      if: ${{ !cancelled() }}
+      uses: actions/download-artifact@v4
+      with:
+        path: all-rl-reports
+        pattern: rl-report-*
+    # Combines every shard's report.json into ONE single-file HTML report
+    - name: Merge reportingLabs shards into one report
+      if: ${{ !cancelled() }}
+      run: npx reporting-labs merge all-rl-reports -o reporting-labs-merged
+    # The combined report: download, unzip, open index.html directly (no server needed)
+    - uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      with:
+        name: reporting-labs-merged
+        path: reporting-labs-merged/
         retention-days: 30
 
   api-tests:
@@ -203,3 +234,4 @@ jobs:
         name: api-test-report
         path: playwright-report/
         retention-days: 30
+        

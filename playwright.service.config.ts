@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 import { createAzurePlaywrightConfig, ServiceOS } from '@azure/playwright';
 import { DefaultAzureCredential } from '@azure/identity';
 import config from './playwright.config';
+import reportingLabs from './reporting-labs.config';
 
 /* Learn more about service configuration at https://aka.ms/pww/docs/config */
 export default defineConfig(
@@ -29,6 +30,9 @@ export default defineConfig(
      ["@azure/playwright/reporter", {
     runName: `Run - ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} - Workers: ${process.env.WORKERS || '1'}`,
     }],
+    // This array replaces the base config's reporters, so reporting-labs must be added here too.
+     // Each shard writes its own reporting-labs/ folder; the merge-reports job combines them.
+     ["reporting-labs", reportingLabs],
      ],
   }
 )

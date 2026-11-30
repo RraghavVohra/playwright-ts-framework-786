@@ -31,3 +31,8 @@ auth-state.json
 
 # SonarQube scanner ka temp folder (scan chalane pe auto-generate hota hai)
 .scannerwork/
+
+# Reporting Labs
+reporting-labs/
+reporting-labs-merged/
+reporting-labs.history.json

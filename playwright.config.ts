@@ -3,6 +3,7 @@ dotenv.config();
 
 import { defineConfig, devices } from '@playwright/test';
 import { BASE_URL } from './utils/config';
+import reportingLabs from 'reporting-labs.config';
 
 // defineConfig gives us TypeScript autocomplete and validation on every option
 export default defineConfig({
@@ -48,6 +49,8 @@ export default defineConfig({
      ['line'],
      ['allure-playwright'],
      ['html', { open: 'never' }],
+     // Single-file HTML report, added alongside the existing reporters
+     ['reporting-labs', reportingLabs],
   ],
 
   use: {
