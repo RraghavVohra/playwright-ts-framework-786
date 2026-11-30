@@ -358,31 +358,45 @@ export class SocialAutoPostPage {
   // xdsoft re-renders the calendar grid after each month change with a CSS animation.
   // There is no DOM event or attribute change that reliably signals when the animation finishes.
   // 500ms matches the animation duration — the same approach used in the Java project.
-  async selectFutureDate(day: number, monthYear: string): Promise<void> {
-    for (let attempt = 0; attempt < 24; attempt++) {
-      const displayedMonth = await this.page.locator("//div[@class='xdsoft_label xdsoft_month']/span").textContent();
-      const displayedYear  = await this.page.locator("//div[@class='xdsoft_label xdsoft_year']/span").textContent();
-      const displayed = `${displayedMonth?.trim()} ${displayedYear?.trim()}`;
+  
+async selectFutureDate(day: number, monthYear: string): Promise<void> {
+  // xdsoft ka data-month 0-indexed hai (Jan = 0, Dec = 11), bilkul JS Date.getMonth() jaisa.
+  // monthYear "December 2026" format mein aata hai (getFutureScheduleDate se).
+  const MONTHS = ['January','February','March','April','May','June',
+                  'July','August','September','October','November','December'];
+  const [monthName, yearStr] = monthYear.split(' ');
+  const monthIndex = MONTHS.indexOf(monthName);
+  if (monthIndex === -1) throw new Error(`Invalid monthYear: "${monthYear}"`);
 
-      if (displayed === monthYear) {
-        const dayCell = this.page.locator(
-          `//td[contains(@class,'xdsoft_date') and @data-date='${day}' and not(contains(@class,'xdsoft_disabled'))]`
-        );
-        await dayCell.waitFor({ state: 'visible' });
-        await dayCell.click();
-        // Wait for the datetime input to be populated — confirms xdsoft registered the selection
-        await this.page.waitForFunction(
-          () => ((document.querySelector("input.form_datetime") as HTMLInputElement)?.value?.length ?? 0) > 0
-        );
-        return;
-      }
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const displayedMonth = await this.page.locator("//div[@class='xdsoft_label xdsoft_month']/span").textContent();
+    const displayedYear  = await this.page.locator("//div[@class='xdsoft_label xdsoft_year']/span").textContent();
+    const displayed = `${displayedMonth?.trim()} ${displayedYear?.trim()}`;
 
-      await this.nextMonthButton.scrollIntoViewIfNeeded();
-      await this.nextMonthButton.click();
-      await this.page.waitForTimeout(500); // xdsoft month-change animation — no deterministic signal
+    if (displayed === monthYear) {
+      // Day + month + year teeno se pin kiya hai. Grid mein pichle/agle mahine ke trailing
+      // cells (xdsoft_other_month) bhi same data-date ke saath render hote hain. Sirf
+      // data-date se dhoondne pe month-end mein strict-mode violation aata hai
+      // (jaise 30 Nov → 1 Dec pe, jab Dec grid mein 1 Jan bhi dikhta hai).
+      const dayCell = this.page.locator(
+        `//td[contains(@class,'xdsoft_date')` +
+        ` and @data-date='${day}' and @data-month='${monthIndex}' and @data-year='${yearStr}'` +
+        ` and not(contains(@class,'xdsoft_disabled'))]`
+      );
+      await dayCell.waitFor({ state: 'visible' });
+      await dayCell.click();
+      await this.page.waitForFunction(
+        () => ((document.querySelector("input.form_datetime") as HTMLInputElement)?.value?.length ?? 0) > 0
+      );
+      return;
     }
-    throw new Error(`Could not navigate to month: ${monthYear} after 24 attempts`);
+
+    await this.nextMonthButton.scrollIntoViewIfNeeded();
+    await this.nextMonthButton.click();
+    await this.page.waitForTimeout(500);
   }
+  throw new Error(`Could not navigate to month: ${monthYear} after 24 attempts`);
+}
 
   // Selects a specific time slot in the xdsoft time panel
   // evaluate() used because xdsoft clips time items inside an overflow container —
