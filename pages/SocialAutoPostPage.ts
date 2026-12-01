@@ -85,7 +85,7 @@ export class SocialAutoPostPage {
   static readonly PNG_2048X1908  = 'test-data/Social Auto-posts/Sap 2048X1908.png';
   static readonly PNG_2160X3700  = 'test-data/Social Auto-posts/Sap 2160X3700.png';
   // JPG — to be updated when JPG files are added to Social Auto-posts/
-  static readonly JPG_FILE       = 'test-data/goldengate.jpg';
+  static readonly JPG_FILE       = 'test-data/Sap 600X460 JPG.jpg';
   static readonly THUMBNAIL_JPG  = 'test-data/goldengate.jpg';
   // MP4 and invalid size
   static readonly MP4_FILE         = 'test-data/Social Auto-posts/video 1280X720.mp4';

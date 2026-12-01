@@ -128,6 +128,9 @@ test.describe('Social Auto Post', { tag: ['@regression'] }, () => {
     await socialAutoPostPage.selectPartnerCategory();
     await socialAutoPostPage.closePartnerCategoryDropdown();
 
+    // Co-branding needs to be enabled for video posts
+    await socialAutoPostPage.clickFacebook();
+
     await socialAutoPostPage.scrollDownByTwoHundred();
     await socialAutoPostPage.openDateTimePicker();
     const { day, monthYear } = socialAutoPostPage.getFutureScheduleDate(1);
