@@ -430,12 +430,24 @@ async selectFutureDate(day: number, monthYear: string): Promise<void> {
   // TOOLTIP METHOD
   // ─────────────────────────────────────────────────────────────────────
 
-  // Hovers the info icon, waits for Bootstrap to inject .tooltip-inner into the DOM,
-  // then returns each size line as a string[].
-  // innerText() strips the HTML tags — first line is the "Allowed Image Sizes:" header so we skip it.
+  // Hovers the info icon and returns each allowed size from the Bootstrap tooltip.
+  //
+  // WHY the retry loop?
+  // Bootstrap attaches the tooltip only after the page's JS initialises (~15s on digipulse).
+  // If we hover before that, the mouseenter event is lost and the tooltip never appears —
+  // the old waitFor() then hung until the 90s test timeout (flaky: attempt 1 timed out, retry passed).
+  //
+  // WHY mouse.move(0, 0)?
+  // Hovering again while the mouse is already on the icon fires no new mouseenter.
+  // Moving away first guarantees a fresh hover on every retry.
   async getImageAllowedSizes(): Promise<string[]> {
-    await this.imageAllowedSizesIcon.hover();
-    await this.imageAllowedSizesTooltip.waitFor({ state: 'visible' });
+    await expect(async () => {
+      await this.page.mouse.move(0, 0);
+      await this.imageAllowedSizesIcon.hover();
+      await expect(this.imageAllowedSizesTooltip).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+
+    // innerText() strips the HTML tags — first line is the "Allowed Image Sizes:" header so we skip it.
     const text = await this.imageAllowedSizesTooltip.innerText();
     return text.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('Allowed'));
   }
