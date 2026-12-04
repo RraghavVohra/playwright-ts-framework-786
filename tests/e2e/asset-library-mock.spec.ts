@@ -37,6 +37,12 @@ test.describe('Asset Library — network mocking', { tag: '@mock' }, () => {
 
     // If this is visible, the page is showing data that only exists in our edited response
     await expect(page.getByText('MOCKED BY PLAYWRIGHT')).toBeVisible();
+
+    // The page calls assetLibraryList more than once. A later call may still be inside our
+    // route handler (waiting on route.fetch) when the test ends and the page closes —
+    // that raised "Target page... has been closed". Remove the route and ignore calls in flight.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
+
 
 });
