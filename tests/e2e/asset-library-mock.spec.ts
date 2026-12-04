@@ -72,4 +72,27 @@ test.describe('Asset Library — network mocking', { tag: '@mock' }, () => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
+    // MOCK_04 — modify the REQUEST, not the response.
+  // Inject a search term into the contentList call only; the real server filters,
+  // and the page shows the filtered results without anyone typing in the search box.
+  test('MOCK_04 - search term injected into the request', async ({ page }) => {
+    await page.route(LIST_API, async (route) => {
+      const body = route.request().postDataJSON();
+      if (body?.action === 'contentList') {
+        body.global_search = 'AutoBrochure';
+        await route.continue({ postData: JSON.stringify(body) });
+        return;
+      }
+      await route.continue();   // folder calls go through unchanged
+    });
+
+    await page.goto('/home/AssetLibrary');
+
+    // The search box is still empty — the filter came only from our modified request
+    await expect(page.getByPlaceholder('Search library')).toHaveValue('');
+    await expect(page.getByText(/AutoBrochure/).first()).toBeVisible();
+
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
 });
