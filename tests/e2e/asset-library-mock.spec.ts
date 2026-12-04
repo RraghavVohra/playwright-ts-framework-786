@@ -75,7 +75,7 @@ test.describe('Asset Library — network mocking', { tag: '@mock' }, () => {
     // MOCK_04 — modify the REQUEST, not the response.
   // Inject a search term into the contentList call only; the real server filters,
   // and the page shows the filtered results without anyone typing in the search box.
-  test('MOCK_04 - search term injected into the request', async ({ page }) => {
+   test('MOCK_04 - search term injected into the request', async ({ page }) => {
     await page.route(LIST_API, async (route) => {
       const body = route.request().postDataJSON();
       if (body?.action === 'contentList') {
@@ -83,14 +83,27 @@ test.describe('Asset Library — network mocking', { tag: '@mock' }, () => {
         await route.continue({ postData: JSON.stringify(body) });
         return;
       }
-      await route.continue();   // folder calls go through unchanged
+      await route.continue();
     });
 
-    await page.goto('/home/AssetLibrary');
+    // Catch the contentList RESPONSE while the page loads
+    const [listResponse] = await Promise.all([
+      page.waitForResponse(r =>
+        r.url().includes('assetLibraryList') && r.request().postDataJSON()?.action === 'contentList'),
+      page.goto('/home/AssetLibrary'),
+    ]);
 
-    // The search box is still empty — the filter came only from our modified request
+    const titles: string[] = (await listResponse.json()).response.listing_data
+      .map((item: { content_title: string }) => item.content_title);
+
+    // Proof the filter worked: results exist, and EVERY one matches the injected term
+    expect(titles.length).toBeGreaterThan(0);
+    for (const title of titles) {
+      expect(title, 'every result should match the injected search').toMatch(/AutoBrochure/i);
+    }
+
+    // And the user never typed anything
     await expect(page.getByPlaceholder('Search library')).toHaveValue('');
-    await expect(page.getByText(/AutoBrochure/).first()).toBeVisible();
 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
