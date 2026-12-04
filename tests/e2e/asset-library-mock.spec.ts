@@ -47,29 +47,29 @@ test.describe('Asset Library — network mocking', { tag: '@mock' }, () => {
     // Same URL pattern for all mock tests
   const LIST_API = '**/framework/api/assetLibraryList';
 
-  // MOCK_02 (observe) — server returns an EMPTY list. Screenshot shows what the UI does.
-  test('MOCK_02 - empty list (observe)', async ({ page }) => {
+    // MOCK_02 — empty list shows the "No Data" empty state
+  test('MOCK_02 - empty list shows No Data', async ({ page }) => {
     await page.route(LIST_API, route => route.fulfill({
       status: 200,
       json: { statusCode: '200', status: 'Success', response: { listing_data: [], total_data: 0 } },
     }));
     await page.goto('/home/AssetLibrary');
-    await page.waitForTimeout(3000); // eslint-disable-line playwright/no-wait-for-timeout -- observe-only, temporary
-    await test.info().attach('empty-state', { body: await page.screenshot(), contentType: 'image/png' });
+    await expect(page.getByText('No Data', { exact: true })).toBeVisible();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
-  // MOCK_03 (observe) — server FAILS with 500. Screenshot shows what the UI does.
-  test('MOCK_03 - server error 500 (observe)', async ({ page }) => {
+  // MOCK_03 — a 500 should show an error, not "No Data".
+  // KNOWN BUG: today the page shows "No Data" and stuck skeleton loaders.
+  // test.fail() = "this is expected to fail until the bug is fixed".
+  test('MOCK_03 - server error shows an error message', async ({ page }) => {
+    test.fail(true, 'Bug: on 500, Asset Library shows "No Data" + stuck loaders instead of an error');
     await page.route(LIST_API, route => route.fulfill({
       status: 500,
       json: { statusCode: '500', status: 'Error', message: 'Internal Server Error' },
     }));
     await page.goto('/home/AssetLibrary');
-    await page.waitForTimeout(3000); // eslint-disable-line playwright/no-wait-for-timeout -- observe-only, temporary
-    await test.info().attach('error-state', { body: await page.screenshot(), contentType: 'image/png' });
+    await expect(page.getByText('No Data', { exact: true })).toBeHidden();   // must NOT claim it's empty
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
-
 
 });
