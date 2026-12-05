@@ -3,23 +3,25 @@ import * as path from 'path';
 import template from '../test-data/brochure-payload.template.json';
 
 // ─────────────────────────────────────────────────────────────────────
-// BROCHURE PAYLOAD BUILDER — for API-seeded (hybrid) tests
+// BROCHURE PAYLOAD BUILDERS — for API-seeded (hybrid) tests
 //
-// The app's Save button sends this body to POST /framework/api/saveContent
-// (captured from DevTools → Network → Payload).
+// saveContent    → creates the brochure as Draft (returns inserted_ids)
+// publishContent → publishes that brochure
+// Both bodies were captured from DevTools → Network → Payload.
 //
-// The real payload carries the PDF and the thumbnail as base64 strings
-// inside the JSON (~1.2 MB). Instead of committing that huge JSON, we keep:
-//   - a small template with every field EXCEPT the base64 data
-//   - the real files in test-data/files/
+// The real saveContent payload carries the PDF and the thumbnail as base64
+// strings inside the JSON (~1.2 MB). Instead of committing that huge JSON,
+// we keep a small template + the real files in test-data/files/
 // and build the base64 here at runtime.
 // ─────────────────────────────────────────────────────────────────────
 
-// IDs that differ per server (captured from each server's saveContent payload).
-// article_id = content type, multi_cateSolutions = category, intrltags = tag.
+// IDs that differ per server (captured from each server's payloads).
+// article_id = content type, multi_cateSolutions = category, intrltags = tag,
+// publishCategory = "category" sent by publishContent.
+// null = not captured yet for that server.
 const ENV_IDS = {
-  digipulse: { article_id: 73, multi_cateSolutions: [58], intrltags: [491] },
-  prod: { article_id: 16, multi_cateSolutions: [501], intrltags: [1130] },
+  digipulse: { article_id: 73, multi_cateSolutions: [58], intrltags: [491], publishCategory: 261 },
+  prod: { article_id: 16, multi_cateSolutions: [501], intrltags: [1130], publishCategory: null },
 };
 
 // Pick the server from the baseURL the test is running against
@@ -36,6 +38,13 @@ function toDataUri(fileName: string, mime: string): { base64: string; size: numb
     base64: `data:${mime};base64,${bytes.toString('base64')}`,
     size: bytes.length,
   };
+}
+
+// Current time in India, formatted the way the app sends it: "YYYY-MM-DD HH:mm:ss".
+// CI runners are on UTC, so we set the time zone explicitly.
+// ('sv-SE' is just a locale whose date format is exactly YYYY-MM-DD HH:mm:ss)
+function nowIST(): string {
+  return new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' });
 }
 
 // Returns a fresh saveContent body for one brochure with the given title,
@@ -62,4 +71,33 @@ export function brochurePayload(title: string, baseURL: string | undefined) {
   base.thumbImg.file.size = thumb.size;
 
   return payload;
+}
+
+// Returns the publishContent body for the brochure we just created
+export function publishPayload(contentId: number, baseURL: string | undefined) {
+  const { publishCategory } = ENV_IDS[envFromBaseURL(baseURL)];
+  if (publishCategory === null) {
+    throw new Error('publishCategory not captured for this server yet - capture publishContent payload first');
+  }
+
+  return {
+    data: [{
+      Base: {
+        content_id: contentId,
+        content_name: 'Brochure',
+        article_id: String(contentId), // the app sends the content ID again here, as a string
+        selected_assets: [1],
+        CTA: 0,
+        category: [publishCategory],
+        option: 1,
+        schedule: 0,                   // 0 = publish now (not scheduled)
+        schedule_date: 0,
+        cobranding: 1,
+        push_notification: 0,          // UI sent 1 - we keep 0 so test runs don't push notifications to users
+        email_notification: 0,
+        start_date: nowIST(),
+        expired_date: '',
+      },
+    }],
+  };
 }
