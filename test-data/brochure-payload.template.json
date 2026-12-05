@@ -1,0 +1,43 @@
+{
+  "data": [
+    {
+      "Base": {
+        "thumbImg": {
+          "base64": "",
+          "file": {
+            "name": "sample-thumb.jpg",
+            "size": 0,
+            "type": "image/jpeg"
+          }
+        },
+        "document": {
+          "base64": "",
+          "file": {
+            "name": "sample-brochure.pdf",
+            "size": 0,
+            "type": "application/pdf"
+          }
+        },
+        "buy_now": 0,
+        "content_name": "Brochure",
+        "article_id": 16,
+        "content_type": null,
+        "business_need": "",
+        "status": "Draft",
+        "whatsapp_id": "",
+        "doc_type": 2,
+        "title": "",
+        "multi_cateSolutions": [
+          501
+        ],
+        "sub_category": [],
+        "intrltags": [
+          1130
+        ],
+        "description": "This is for just testing the pdf creation.",
+        "url_option": "N",
+        "is_variable": 0
+      }
+    }
+  ]
+}
