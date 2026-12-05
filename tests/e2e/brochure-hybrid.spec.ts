@@ -18,9 +18,9 @@ test.describe('Hybrid - API + UI @hybrid', () => {
   // so no retries here: one run = at most one record.
   test.describe.configure({ retries: 0 });
 
-  // Step 3 + 3b: API only. Create one brochure, publish it, print its ID.
-  // No UI check and no delete yet. Delete it manually after verifying.
-  test('HYB_01 - create + publish brochure via API', async ({ page, baseURL }) => {
+  // Hybrid flow: create + publish via API (fast setup), check in the UI,
+  // delete via API (cleanup). Only step 7 uses the browser.
+  test('HYB_01 - API-created brochure is visible in Asset Library', async ({ page, baseURL }) => {
 
     // 0. Which server are we on? (decides the IDs in the payloads)
     const env = envFromBaseURL(baseURL);
@@ -64,17 +64,42 @@ test.describe('Hybrid - API + UI @hybrid', () => {
     console.log(`[${env}] Created brochure: ${title} -> id ${id}`);
     test.info().annotations.push({ type: 'created', description: `${title} (id ${id})` });
 
-    // 6. PUBLISH the same brochure, using the ID we just got.
-    const published = await page.request.post('/framework/api/publishContent', {
-      headers: apiHeaders('/home/new-asset/publish-asset'),
-      data: publishPayload(id, baseURL),
-    });
-    await attachIfFailed('publishContent', published);
-    expect(published.ok(), `publishContent returned HTTP ${published.status()}`).toBeTruthy();
-    const publishedBody = await published.json();
-    expect(publishedBody.status).toBe('Success');
+    // From here on a brochure EXISTS on the server. Everything below is inside
+    // try/finally so the delete in "finally" runs even if publish or the UI check fails.
+    try {
+      // 6. PUBLISH the same brochure, using the ID we just got.
+      const published = await page.request.post('/framework/api/publishContent', {
+        headers: apiHeaders('/home/new-asset/publish-asset'),
+        data: publishPayload(id, baseURL),
+      });
+      await attachIfFailed('publishContent', published);
+      expect(published.ok(), `publishContent returned HTTP ${published.status()}`).toBeTruthy();
+      const publishedBody = await published.json();
+      expect(publishedBody.status).toBe('Success');
+      test.info().annotations.push({ type: 'published', description: `id ${id} - ${publishedBody.message}` });
 
-    console.log(`[${env}] Published brochure id ${id}: ${publishedBody.message}`);
-    test.info().annotations.push({ type: 'published', description: `id ${id} - ${publishedBody.message}` });
+      // 7. UI CHECK - the only part of this test that uses the browser.
+      //    Same session as the API calls, so the user sees what the API just created.
+      await page.goto('/home/AssetLibrary');
+      const search = page.getByPlaceholder('Search library');
+      await search.fill(title);
+      await search.press('Enter');
+      // .first(): the card may show the title in more than one element
+      await expect(page.getByText(title).first(), 'brochure created via API should be visible in Asset Library')
+        .toBeVisible({ timeout: 15_000 });
+
+    } finally {
+      // 8. CLEANUP via API - delete ONLY the ID this test created.
+      //    expect.soft: if the UI check already failed, a delete failure is reported
+      //    too, without hiding the original error.
+      const deleted = await page.request.post('/framework/api/deleteContent', {
+        headers: apiHeaders('/home/AssetLibrary'),
+        data: { action: 'delete', content: { Brochure: [String(id)] } },
+      });
+      await attachIfFailed('deleteContent', deleted);
+      expect.soft(deleted.ok(), `deleteContent returned HTTP ${deleted.status()}`).toBeTruthy();
+      if (deleted.ok()) expect.soft((await deleted.json()).status).toBe('Success');
+      test.info().annotations.push({ type: 'deleted', description: `id ${id}` });
+    }
   });
 });
