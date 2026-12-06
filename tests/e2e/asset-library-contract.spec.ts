@@ -78,7 +78,9 @@ test.describe('Contract - assetLibraryList @contract', () => {
       // 5. THE CONTRACT, part 2: the item field our mocks and UI checks use
       const item = body.response.listing_data[0];
       expect(item, 'search should return the brochure we just created').toBeTruthy();
-      expect(item).toHaveProperty('content_title', title);
+      // expect(item).toHaveProperty('content_title', title);
+      // BELOW LINE OF CODE IS WRITTEN JUST TO TEST IF WE GIVE A WRONG FIELD
+      expect(item).toHaveProperty('content_titlex', title);
 
       // 6. Save the real item into the report, so we can compare it with our mock JSON
       await test.info().attach('real listing_data item', {
