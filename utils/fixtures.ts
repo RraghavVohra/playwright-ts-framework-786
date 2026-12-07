@@ -37,7 +37,11 @@ type MyFixtures = {
   socialPostAssetPage: SocialPostAssetPage;
   brochurePage: BrochurePage;
   videoAssetPage: VideoAssetPage;
+  seededBrochure: SeededBrochure;
 };
+
+// What the seededBrochure fixture hands to the test
+type SeededBrochure = { id: number; title: string };
 
 // base.extend() takes the standard Playwright 'test' and adds our custom fixtures to it
 // We export this as 'test' so test files import from here instead of '@playwright/test'
