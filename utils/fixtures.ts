@@ -7,6 +7,8 @@ import { BannersPage } from '../pages/BannersPage';
 import { SocialPostAssetPage } from '../pages/SocialPostAssetPage';
 import { BrochurePage } from '../pages/BrochurePage';
 import { VideoAssetPage } from '../pages/VideoAssetPage';
+import { createBrochure, publishBrochure, deleteBrochure } from './brochure-api';
+import { envFromBaseURL } from './brochure-payload';
 // ─────────────────────────────────────────────────────────────────────
 // WHY FIXTURES?
 //
@@ -89,6 +91,34 @@ export const test = base.extend<MyFixtures>({
   videoAssetPage: async ({ page }, use) => {
     const videoAssetPage = new VideoAssetPage(page);
     await use(videoAssetPage);
+  },
+
+// ───────────────────────────────────────────────────────────────────
+  // DATA FIXTURE (not a page object) — a published brochure, created via API
+  //
+  // Any test that declares 'seededBrochure' gets { id, title } of a brochure
+  // that was created + published through the API before the test, and is
+  // deleted through the API after the test — pass or fail.
+  // Tests that don't declare it never create anything.
+  // ───────────────────────────────────────────────────────────────────
+  seededBrochure: async ({ page, baseURL }, use, testInfo) => {
+    // SETUP — runs before the test
+    testInfo.annotations.push({ type: 'server', description: `${envFromBaseURL(baseURL)} (${baseURL})` });
+    const title = `API_Seed_${Date.now()}`; // unique + marked as test data
+    const id = await createBrochure(page, baseURL, title);
+    testInfo.annotations.push({ type: 'created', description: `${title} (id ${id})` });
+
+    // try/finally: the record EXISTS from here on. If publish fails, the test
+    // never starts, but the brochure must still be deleted.
+    try {
+      await publishBrochure(page, baseURL, id);
+      // 'use' hands { id, title } to the test — the test runs at this point
+      await use({ id, title });
+    } finally {
+      // TEARDOWN — runs after the test, even if the test (or publish) failed
+      await deleteBrochure(page, baseURL, id);
+      testInfo.annotations.push({ type: 'deleted', description: `id ${id}` });
+    }
   }
 
 });
