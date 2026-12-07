@@ -12,11 +12,11 @@ test.describe('Hybrid - API + UI @hybrid', () => {
     await search.fill(seededBrochure.title);
     await search.press('Enter');
     // .first(): the card may show the title in more than one element
-    // await expect(page.getByText(seededBrochure.title).first(), 'brochure created via API should be visible in Asset Library')
-    //  .toBeVisible({ timeout: 15_000 });
-        // STEP 4 PROOF: wrong title on purpose, so the test fails. Remove '_WRONG' after the run.
-    await expect(page.getByText(seededBrochure.title + '_WRONG').first(), 'brochure created via API should be visible in Asset Library')
-      .toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(seededBrochure.title).first(), 'brochure created via API should be visible in Asset Library')
+    .toBeVisible({ timeout: 15_000 });
+    // PROOF: wrong title on purpose, so the test fails. Remove '_WRONG' after the run.
+    // await expect(page.getByText(seededBrochure.title + '_WRONG').first(), 'brochure created via API should be visible in Asset Library')
+    //.toBeVisible({ timeout: 15_000 });
   });
 });
 
