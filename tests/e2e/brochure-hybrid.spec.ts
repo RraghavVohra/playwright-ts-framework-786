@@ -1,19 +1,43 @@
 // Import test + expect from our fixtures file (not '@playwright/test'),
 // so the test can ask for 'seededBrochure'
 import { test, expect } from '../../utils/fixtures';
+import { countInLibrarySearch } from '../../utils/brochure-api';
 
 test.describe('Hybrid - API + UI @hybrid', () => {
-
   // Setup (create + publish via API) and cleanup (delete via API) live in the
   // seededBrochure fixture. This test only does what it is testing: the UI.
-  test('HYB_01 - API-created brochure is visible in Asset Library', async ({ page, seededBrochure }) => {
+  test('HYB_01 - API-created brochure is visible in Asset Library', async ({
+    page,
+    baseURL,
+    seededBrochure,
+  }) => {
+    // expect.poll: keep asking the list API until the new brochure is searchable.
+    // Proves the backend is ready BEFORE the UI check, so a UI failure means a UI problem.
+    let polls = 0;
+    const started = Date.now();
+    await expect
+      .poll(
+        async () => {
+          polls++;
+          return countInLibrarySearch(page, baseURL, seededBrochure.title);
+        },
+        { message: 'new brochure should appear in the library search API', timeout: 20_000 },
+      )
+      .toBeGreaterThan(0);
+    test.info().annotations.push({
+      type: 'expect.poll',
+      description: `searchable after ${polls} poll(s), ${Date.now() - started} ms`,
+    });
+
     await page.goto('/home/AssetLibrary');
     const search = page.getByPlaceholder('Search library');
     await search.fill(seededBrochure.title);
     await search.press('Enter');
     // .first(): the card may show the title in more than one element
-    await expect(page.getByText(seededBrochure.title).first(), 'brochure created via API should be visible in Asset Library')
-    .toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByText(seededBrochure.title).first(),
+      'brochure created via API should be visible in Asset Library',
+    ).toBeVisible({ timeout: 15_000 });
     // PROOF: wrong title on purpose, so the test fails. Remove '_WRONG' after the run.
     // await expect(page.getByText(seededBrochure.title + '_WRONG').first(), 'brochure created via API should be visible in Asset Library')
     //.toBeVisible({ timeout: 15_000 });

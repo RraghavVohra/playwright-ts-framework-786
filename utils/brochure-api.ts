@@ -17,7 +17,7 @@ import { brochurePayload, publishPayload } from './brochure-payload';
 // Referer = the page the button is on, so it changes per API.
 export async function apiHeaders(page: Page, baseURL: string | undefined) {
   const cookies = await page.context().cookies();
-  const token = cookies.find(c => c.name === 'SPSESSTKN')?.value;
+  const token = cookies.find((c) => c.name === 'SPSESSTKN')?.value;
   expect(token, 'SPSESSTKN cookie should be present (is storageState loaded?)').toBeTruthy();
   const origin = new URL(baseURL!).origin;
 
@@ -40,7 +40,11 @@ async function attachIfFailed(name: string, res: APIResponse) {
 }
 
 // CREATE a brochure (Draft) and return its new ID
-export async function createBrochure(page: Page, baseURL: string | undefined, title: string): Promise<number> {
+export async function createBrochure(
+  page: Page,
+  baseURL: string | undefined,
+  title: string,
+): Promise<number> {
   const headers = await apiHeaders(page, baseURL);
   const res = await page.request.post('/framework/api/saveContent', {
     headers: headers('/home/new-asset/base-asset-details'),
@@ -78,4 +82,34 @@ export async function deleteBrochure(page: Page, baseURL: string | undefined, id
   });
   await attachIfFailed('deleteContent', res);
   expect(res.ok(), `deleteContent returned HTTP ${res.status()}`).toBeTruthy();
+}
+// SEARCH the Asset Library list API and return how many items match the title.
+// Same request body the app sends (copied from DevTools); only global_search changes.
+export async function countInLibrarySearch(
+  page: Page,
+  baseURL: string | undefined,
+  title: string,
+): Promise<number> {
+  const headers = await apiHeaders(page, baseURL);
+  const res = await page.request.post('/framework/api/assetLibraryList', {
+    headers: headers('/home/AssetLibrary'),
+    data: {
+      action: 'contentList',
+      global_search: title,
+      sub_category_filter: null,
+      quick_filter_value: null,
+      category_filter: null,
+      status_filter: null,
+      sort_value: null,
+      sort_order: null,
+      folder_id: null,
+      smart_folder: null,
+      startlimit: 0,
+      endlimit: 20,
+    },
+  });
+  await attachIfFailed('assetLibraryList', res);
+  expect(res.ok(), `assetLibraryList returned HTTP ${res.status()}`).toBeTruthy();
+  const body = await res.json();
+  return body.response.listing_data.length;
 }
