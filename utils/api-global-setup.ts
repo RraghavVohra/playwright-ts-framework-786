@@ -5,7 +5,7 @@ dotenv.config();
 
 // This is the global setup file for API tests
 // It runs ONCE before all API tests start
-// Its job: login to DIGIPULSE and save token + cookies to auth-state.json
+// Its job: login to the BASE_URL server and save token + cookies to auth-state.json
 // All spec files will read from auth-state.json instead of logging in separately
 // This prevents rate limiting issues caused by multiple login attempts
 
@@ -15,7 +15,9 @@ async function apiGlobalSetup() {
   const context = await request.newContext();
 
   // Call the login API with credentials from .env file
-  const response = await context.post(`https://app.digipulsesp.in/framework/api/login`, {
+  // Logs in to the SAME server the tests will hit (BASE_URL), so the token matches.
+  // (Was hard-coded to digipulse before — a technochimes run got a digipulse token.)
+  const response = await context.post(`${process.env.BASE_URL}/framework/api/login`, {
     data: {
       email: process.env.TEST_EMAIL,
       password: process.env.TEST_PASSWORD

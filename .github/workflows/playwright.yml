@@ -38,10 +38,23 @@ on:
          required: false
          default: ''
          type: string
+       suite:
+         # NEW — choose which jobs run. all = UI + API (same as before),
+         # ui = only the 4 UI shards (+ merge), api = only the API job.
+         description: 'Which tests to run'
+         required: true
+         default: 'all'
+         type: choice
+         options:
+           - all
+           - ui
+           - api
 
 # WHAT to run
 jobs:
   test:
+    # NEW — skip the UI shards when only API tests were chosen
+    if: ${{ inputs.suite != 'api' }}
     # Maximum time this job can run before GitHub kills it
     timeout-minutes: 60
     # Which machine to run on — GitHub's Ubuntu Linux server
@@ -157,7 +170,9 @@ jobs:
   # needs: [test] = wait until all 4 shards finish. if: !cancelled() = merge even if some failed.
   merge-reports:
     name: Merge reports
-    if: ${{ !cancelled() }}
+    # NEW — also skip when only API tests were chosen. Without this, !cancelled()
+    # would still start the merge job even though the UI shards were skipped.
+    if: ${{ !cancelled() && inputs.suite != 'api' }}
     needs: [test]
     runs-on: ubuntu-latest
     steps:
@@ -206,6 +221,8 @@ jobs:
 
   api-tests:
     name: API Tests
+    # NEW — skip the API job when only UI tests were chosen
+    if: ${{ inputs.suite != 'ui' }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
@@ -229,10 +246,12 @@ jobs:
     # playwright.config.ts has no browser/device config, so no browser
     # binaries are needed. Saves CI time compared to the UI job.
 
-    # Step 4 — Run API tests against digipulse
+    # Step 4 — Run API tests against the environment chosen in the dropdown
+    # NEW — BASE_URL used to be hard-coded to digipulse. Now it is picked from the
+    # 'environment' input (same URLs as utils/config.ts).
     - name: Run API tests
       env:
-        BASE_URL: https://app.digipulsesp.in
+        BASE_URL: ${{ fromJSON('{"digipulse":"https://app.digipulsesp.in","prod":"https://app.technochimes.com","preprod":"https://app.sppreprod.in","dev":"https://app.spdevmfp.com"}')[inputs.environment] }}
         TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
         TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
       run: npx playwright test --project=api
