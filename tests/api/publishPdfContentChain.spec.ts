@@ -200,7 +200,8 @@ test('TC_PDF_CHAIN_01 - saveContent then publishContent (Brochure PDF)', async (
 // Pinned after the discovery run on digipulse (14 Dec 2026):
 //   TC_PDF_CHAIN_02 -> 404 (known app-wide bug: 404 instead of 401)
 //   TC_PDF_CHAIN_03 -> 500 crash for a content ID that doesn't exist (bug: should be 404/4xx)
-//   TC_PDF_CHAIN_04 -> 200 Success — publishing with no category is ALLOWED (the UI allows it too)
+//   TC_PDF_CHAIN_04 -> 200 "Contents Published Successfully", BUT the brochure stays Draft
+//                      -> OPEN BUG (false success response), marked test.fail()
 //   TC_PDF_CHAIN_05 -> 500 crash when content_id is missing (bug: should be a 4xx validation error)
 //   TC_PDF_CHAIN_06 -> second publish returns Success, and no duplicate record is created
 
@@ -229,9 +230,13 @@ test('TC_PDF_CHAIN_03 - Non-existent content_id: Validation error', async ({ req
 });
 
 test('TC_PDF_CHAIN_04 - Empty category: publishes (allowed, same as UI)', async ({ request }) => {
-  // Not a negative test any more: the UI also lets you publish a Brochure without
-  // selecting a category, so the API accepting it is the expected behaviour.
-  // This test pins that rule — if the API starts rejecting it, we'll know.
+  // The UI allows publishing a Brochure without a category, so the API should too.
+  // OPEN BUG: the API answers "Contents Published Successfully" but the brochure
+  // stays Draft in the Asset Library — a false success response.
+  // Found only because we verify the state via assetLibraryList, not just the response.
+  // Remove this line once it's fixed.
+  test.fail();
+
   const { id, title } = await saveDraft(request, 'QA_PDF_Pub_NoCategory');
   const payload = buildPublishPayload(id);
   payload.data[0].Base.category = [];
