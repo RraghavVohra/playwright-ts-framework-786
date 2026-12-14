@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { getAuthData } from './helpers/auth.helper';
 import { getBrochureIds } from './helpers/brochure-ids.helper';
+import { deleteBrochure } from './helpers/content-cleanup.helper';
 import { SaveContentSchema } from './schemas/saveContent.schema';
 
 dotenv.config();
@@ -73,7 +74,7 @@ function insertedIds(body: { inserted_ids?: number[] }): number[] {
 
 // Puts the server's answer in the report, so the first (discovery) run shows
 // exactly what each invalid input returns. If a record was created by mistake,
-// its ID is listed so it can be deleted from the Asset Library.
+// its ID is listed here and afterEach deletes it.
 async function logResult(name: string, response: APIResponse, body: object) {
   console.log(`${name} status:`, response.status());
   console.log(`${name} body:`, body);
@@ -85,7 +86,7 @@ async function logResult(name: string, response: APIResponse, body: object) {
   createdIds.push(...created);               // afterEach deletes these
   test.info().annotations.push({
     type: 'created by mistake',
-    description: created.length ? `IDs ${created.join(', ')} - delete these` : 'none',
+    description: created.length ? `IDs ${created.join(', ')} (deleted in cleanup)` : 'none',
   });
 }
 
@@ -95,12 +96,8 @@ async function logResult(name: string, response: APIResponse, body: object) {
 // cleanup problem never changes the test's own pass/fail result.
 test.afterEach(async ({ request }) => {
   for (const id of createdIds) {
-    const origin = new URL(process.env.BASE_URL!).origin;
-    const res = await request.post(`${process.env.BASE_URL}/framework/api/deleteContent`, {
-      headers: { ...headers(), 'Origin': origin, 'Referer': `${origin}/home/AssetLibrary` },
-      data: { action: 'delete', content: { Brochure: [String(id)] } }   // the app sends the ID as a string
-    });
-    test.info().annotations.push({ type: 'cleanup', description: `id ${id} -> HTTP ${res.status()}` });
+    const result = await deleteBrochure(request, process.env.BASE_URL!, headers(), id);
+    test.info().annotations.push({ type: 'cleanup', description: result });
   }
   createdIds = [];
 });
