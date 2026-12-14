@@ -19,8 +19,15 @@ const rawFixture = fs.readFileSync(
 );
 const capturedPayload = JSON.parse(rawFixture);
 
+// Some negative tests below hit open bugs where the server CREATES a record.
+// A retry would create a second junk record, so retries are off for this file.
+test.describe.configure({ retries: 0 });
+
 let token: string;
 let cookies: string;
+
+// IDs created by the current test that must be deleted afterwards (see afterEach)
+let createdIds: number[] = [];
 
 test.beforeAll(() => {
   const auth = getAuthData();
@@ -75,11 +82,28 @@ async function logResult(name: string, response: APIResponse, body: object) {
     contentType: 'text/plain',
   });
   const created = insertedIds(body);
+  createdIds.push(...created);               // afterEach deletes these
   test.info().annotations.push({
     type: 'created by mistake',
     description: created.length ? `IDs ${created.join(', ')} - delete these` : 'none',
   });
 }
+
+// Cleanup: delete anything a test created. Runs even when the test failed,
+// so the open-bug tests (TC_PDF_04, TC_PDF_06) don't leave junk on every run.
+// No expect here on purpose — the result goes into the report instead, so a
+// cleanup problem never changes the test's own pass/fail result.
+test.afterEach(async ({ request }) => {
+  for (const id of createdIds) {
+    const origin = new URL(process.env.BASE_URL!).origin;
+    const res = await request.post(`${process.env.BASE_URL}/framework/api/deleteContent`, {
+      headers: { ...headers(), 'Origin': origin, 'Referer': `${origin}/home/AssetLibrary` },
+      data: { action: 'delete', content: { Brochure: [String(id)] } }   // the app sends the ID as a string
+    });
+    test.info().annotations.push({ type: 'cleanup', description: `id ${id} -> HTTP ${res.status()}` });
+  }
+  createdIds = [];
+});
 
 test('TC_PDF_01 - saveContent Happy Path (Brochure PDF)', async ({ request }) => {
   // Deep clone so mutating title doesn't affect the original fixture object
@@ -117,6 +141,7 @@ test('TC_PDF_01 - saveContent Happy Path (Brochure PDF)', async ({ request }) =>
   expect(body.status).toBe('Success');
   expect(Array.isArray(body.inserted_ids)).toBe(true);
   expect(body.inserted_ids.length).toBeGreaterThan(0);
+  createdIds.push(...body.inserted_ids);     // afterEach deletes it
 
   // ===== SCHEMA VALIDATION (Zod) =====
   // Same contract as the image saveContent — the response shape does not
@@ -129,10 +154,16 @@ test('TC_PDF_01 - saveContent Happy Path (Brochure PDF)', async ({ request }) =>
   expect(schemaResult.success).toBe(true);
 });
 // ===================== NEGATIVE TESTS =====================
-// Rule for every test below: invalid input must be REJECTED —
-// the server must not answer "Success" and must not create a record.
-// If one of these fails, the server accepted bad data: that is a bug finding.
-// After the first run, each test gets pinned to the exact response (like TC_API_03).
+// Pinned after the discovery run on digipulse (14 Dec 2026):
+//   TC_PDF_02 -> 404 (known app-wide bug: 404 instead of 401)
+//   TC_PDF_03 -> 500 crash, nothing saved (bug: should be a 4xx validation error)
+//   TC_PDF_04 -> 200 Success, record saved  -> OPEN BUG, marked test.fail()
+//   TC_PDF_05 -> 500 crash, nothing saved (bug: should be a 4xx validation error)
+//   TC_PDF_06 -> 200 Success, record saved  -> OPEN BUG, marked test.fail()
+//
+// test.fail() = "this test is EXPECTED to fail because the bug is still open".
+// The suite stays green, and the day the bug is fixed Playwright reports the test
+// as "unexpectedly passed" — that is the signal to remove test.fail().
 
 test('TC_PDF_02 - No Auth Token: Unauthorized', async ({ request }) => {
   const response = await request.post(`${process.env.BASE_URL}/framework/api/saveContent`, {
@@ -166,11 +197,18 @@ test('TC_PDF_03 - Missing title: Validation error', async ({ request }) => {
   const body = await readBody(response);
   await logResult('TC_PDF_03', response, body);
 
-  expect(body.status, 'missing title should NOT be saved').not.toBe('Success');
+  // Bug note: a missing title crashes the server (500) instead of a 4xx validation error.
+  // Nothing is saved, so data stays safe. Pinning the 500 — that is the actual bug.
+  expect(response.status()).toBe(500);
+  expect(body.message).toBe('Server Error');
   expect(insertedIds(body)).toHaveLength(0);
 });
 
 test('TC_PDF_04 - Invalid content type (article_id): Validation error', async ({ request }) => {
+  // OPEN BUG: saveContent accepts an article_id that does not exist and saves the
+  // record (200 "Records Saved Successfully"). Remove this line once it's fixed.
+  test.fail();
+
   const payload = validPayload('QA_PDF_BadType');
   payload.data[0].Base.article_id = 999999;   // no content type has this ID
 
@@ -204,12 +242,20 @@ test('TC_PDF_05 - Wrong file type (text file instead of PDF): Validation error',
   const body = await readBody(response);
   await logResult('TC_PDF_05', response, body);
 
-  // The UI only allows PDFs here — the API should enforce the same rule
-  expect(body.status, 'a .txt file should NOT be saved as a Brochure').not.toBe('Success');
+  // The UI blocks .txt files on the client side (the API is never called).
+  // Called directly, the API rejects it with a crash (500) instead of a 4xx
+  // validation error. Nothing is saved. Pinning the 500 — that is the actual bug.
+  expect(response.status()).toBe(500);
+  expect(body.message).toBe('Server Error');
   expect(insertedIds(body)).toHaveLength(0);
 });
 
 test('TC_PDF_06 - Missing document (no PDF attached): Validation error', async ({ request }) => {
+  // OPEN BUG (low severity): the UI won't let you continue without a PDF, but the
+  // API saves a Brochure with no document (200 Success). Missing server-side
+  // validation. Remove this line once it's fixed.
+  test.fail();
+
   const payload = validPayload('QA_PDF_NoFile');
   delete payload.data[0].Base.document;       // a Brochure without its PDF
 
