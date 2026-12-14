@@ -201,7 +201,8 @@ test('TC_PDF_CHAIN_01 - saveContent then publishContent (Brochure PDF)', async (
 //   TC_PDF_CHAIN_02 -> 404 (known app-wide bug: 404 instead of 401)
 //   TC_PDF_CHAIN_03 -> 500 crash for a content ID that doesn't exist (bug: should be 404/4xx)
 //   TC_PDF_CHAIN_04 -> 200 "Contents Published Successfully", BUT the brochure stays Draft
-//                      -> OPEN BUG (false success response), marked test.fail()
+//                      -> OPEN BUG, low severity (API-only: the UI always sends a default
+//                         category), marked test.fail()
 //   TC_PDF_CHAIN_05 -> 500 crash when content_id is missing (bug: should be a 4xx validation error)
 //   TC_PDF_CHAIN_06 -> second publish returns Success, and no duplicate record is created
 
@@ -229,10 +230,13 @@ test('TC_PDF_CHAIN_03 - Non-existent content_id: Validation error', async ({ req
   expect(body.message).toBe('Server Error');
 });
 
-test('TC_PDF_CHAIN_04 - Empty category: publishes (allowed, same as UI)', async ({ request }) => {
-  // The UI allows publishing a Brochure without a category, so the API should too.
-  // OPEN BUG: the API answers "Contents Published Successfully" but the brochure
-  // stays Draft in the Asset Library — a false success response.
+test('TC_PDF_CHAIN_04 - Empty category: API says Success but must really publish', async ({ request }) => {
+  // The UI never sends an empty category: if the user picks none, it sends a
+  // default one (category [261] on digipulse, captured 14 Dec). Only a direct API
+  // call can send category: [].
+  // OPEN BUG (low severity, API-only): with category: [] the API answers
+  // "Contents Published Successfully" but the brochure stays Draft — a false success
+  // response. It should either reject the request or publish it.
   // Found only because we verify the state via assetLibraryList, not just the response.
   // Remove this line once it's fixed.
   test.fail();

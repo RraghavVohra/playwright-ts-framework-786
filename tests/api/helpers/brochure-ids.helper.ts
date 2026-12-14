@@ -8,9 +8,10 @@
 //   categories      = multi_cateSolutions                (saveContent)
 //   hashtags        = intrltags                          (saveContent)
 //   publishCategory = category                           (publishContent)
-//   publishArticleId= what publishContent sends as article_id — the servers differ:
-//                     digipulse sends the new content ID as a string ("757"),
-//                     technochimes sends the content type ID (16)
+//   publishArticleId= what publishContent sends as article_id. Both servers' UI now
+//                     send the Brochure content type ID (digipulse 73, technochimes 16).
+//                     (An older digipulse capture on 5 Dec sent the content ID "757";
+//                     the UI payload captured on 14 Dec sends 73.)
 
 type BrochureIds = {
   article_id: number;
@@ -26,7 +27,7 @@ const BROCHURE_IDS: Record<string, BrochureIds> = {
     categories: [58],
     hashtags: [491],
     publishCategory: 261,
-    publishArticleId: (contentId) => String(contentId),
+    publishArticleId: () => 73,
   },
   technochimes: {
     article_id: 16,
