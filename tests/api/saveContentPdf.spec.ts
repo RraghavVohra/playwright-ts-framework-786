@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, APIResponse } from '@playwright/test';
 import * as dotenv from 'dotenv';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -27,6 +27,59 @@ test.beforeAll(() => {
   token = auth.token;
   cookies = auth.cookies;
 });
+
+function headers() {
+  return {
+    'Authorization': `Bearer ${token}`,
+    'Content-Type': 'application/json',
+    'Cookie': cookies,
+    'Accept': 'application/json'
+  };
+}
+
+// Fresh valid payload with a unique title and the IDs of the server we're on.
+// Each negative test starts from this and breaks exactly ONE thing.
+function validPayload(titlePrefix: string) {
+  const payload = JSON.parse(JSON.stringify(capturedPayload));
+  const ids = getBrochureIds(process.env.BASE_URL);
+  payload.data[0].Base.title = `${titlePrefix}_${Date.now()}`;
+  payload.data[0].Base.article_id = ids.article_id;
+  payload.data[0].Base.multi_cateSolutions = ids.categories;
+  payload.data[0].Base.intrltags = ids.hashtags;
+  return payload;
+}
+
+// Reads the body safely — a server crash (500) may return HTML instead of JSON
+async function readBody(response: APIResponse) {
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { raw: text.substring(0, 500) };
+  }
+}
+
+// IDs the server created, if any. A negative test should always get [] here.
+function insertedIds(body: { inserted_ids?: number[] }): number[] {
+  return body.inserted_ids ?? [];
+}
+
+// Puts the server's answer in the report, so the first (discovery) run shows
+// exactly what each invalid input returns. If a record was created by mistake,
+// its ID is listed so it can be deleted from the Asset Library.
+async function logResult(name: string, response: APIResponse, body: object) {
+  console.log(`${name} status:`, response.status());
+  console.log(`${name} body:`, body);
+  await test.info().attach(`${name} response`, {
+    body: `HTTP ${response.status()}\n\n${JSON.stringify(body, null, 2)}`,
+    contentType: 'text/plain',
+  });
+  const created = insertedIds(body);
+  test.info().annotations.push({
+    type: 'created by mistake',
+    description: created.length ? `IDs ${created.join(', ')} - delete these` : 'none',
+  });
+}
 
 test('TC_PDF_01 - saveContent Happy Path (Brochure PDF)', async ({ request }) => {
   // Deep clone so mutating title doesn't affect the original fixture object
@@ -74,4 +127,101 @@ test('TC_PDF_01 - saveContent Happy Path (Brochure PDF)', async ({ request }) =>
     console.log('Schema errors:', schemaResult.error.format());
   }
   expect(schemaResult.success).toBe(true);
+});
+// ===================== NEGATIVE TESTS =====================
+// Rule for every test below: invalid input must be REJECTED —
+// the server must not answer "Success" and must not create a record.
+// If one of these fails, the server accepted bad data: that is a bug finding.
+// After the first run, each test gets pinned to the exact response (like TC_API_03).
+
+test('TC_PDF_02 - No Auth Token: Unauthorized', async ({ request }) => {
+  const response = await request.post(`${process.env.BASE_URL}/framework/api/saveContent`, {
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json'
+      // Authorization + Cookie deliberately omitted
+    },
+    data: validPayload('QA_PDF_NoAuth'),
+    timeout: 60_000
+  });
+
+  const body = await readBody(response);
+  await logResult('TC_PDF_02', response, body);
+
+  // Known app-wide bug: 404 instead of 401 (same as TC_API_04, TC_API_24, TC_05)
+  expect(response.status()).toBe(404);
+  expect(insertedIds(body)).toHaveLength(0);
+});
+
+test('TC_PDF_03 - Missing title: Validation error', async ({ request }) => {
+  const payload = validPayload('QA_PDF_NoTitle');
+  delete payload.data[0].Base.title;          // title is mandatory in the UI
+
+  const response = await request.post(`${process.env.BASE_URL}/framework/api/saveContent`, {
+    headers: headers(),
+    data: payload,
+    timeout: 60_000
+  });
+
+  const body = await readBody(response);
+  await logResult('TC_PDF_03', response, body);
+
+  expect(body.status, 'missing title should NOT be saved').not.toBe('Success');
+  expect(insertedIds(body)).toHaveLength(0);
+});
+
+test('TC_PDF_04 - Invalid content type (article_id): Validation error', async ({ request }) => {
+  const payload = validPayload('QA_PDF_BadType');
+  payload.data[0].Base.article_id = 999999;   // no content type has this ID
+
+  const response = await request.post(`${process.env.BASE_URL}/framework/api/saveContent`, {
+    headers: headers(),
+    data: payload,
+    timeout: 60_000
+  });
+
+  const body = await readBody(response);
+  await logResult('TC_PDF_04', response, body);
+
+  expect(body.status, 'unknown content type should NOT be saved').not.toBe('Success');
+  expect(insertedIds(body)).toHaveLength(0);
+});
+
+test('TC_PDF_05 - Wrong file type (text file instead of PDF): Validation error', async ({ request }) => {
+  const payload = validPayload('QA_PDF_WrongFile');
+  const fakeFile = Buffer.from('This is a plain text file, not a PDF.');
+  payload.data[0].Base.document = {
+    base64: `data:text/plain;base64,${fakeFile.toString('base64')}`,
+    file: { name: 'not-a-pdf.txt', size: fakeFile.length, type: 'text/plain' }
+  };
+
+  const response = await request.post(`${process.env.BASE_URL}/framework/api/saveContent`, {
+    headers: headers(),
+    data: payload,
+    timeout: 60_000
+  });
+
+  const body = await readBody(response);
+  await logResult('TC_PDF_05', response, body);
+
+  // The UI only allows PDFs here — the API should enforce the same rule
+  expect(body.status, 'a .txt file should NOT be saved as a Brochure').not.toBe('Success');
+  expect(insertedIds(body)).toHaveLength(0);
+});
+
+test('TC_PDF_06 - Missing document (no PDF attached): Validation error', async ({ request }) => {
+  const payload = validPayload('QA_PDF_NoFile');
+  delete payload.data[0].Base.document;       // a Brochure without its PDF
+
+  const response = await request.post(`${process.env.BASE_URL}/framework/api/saveContent`, {
+    headers: headers(),
+    data: payload,
+    timeout: 60_000
+  });
+
+  const body = await readBody(response);
+  await logResult('TC_PDF_06', response, body);
+
+  expect(body.status, 'a Brochure without a PDF should NOT be saved').not.toBe('Success');
+  expect(insertedIds(body)).toHaveLength(0);
 });
